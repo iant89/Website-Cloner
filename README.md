@@ -23,7 +23,7 @@ Project ──▶ Snapshot 1 ──▶ Snapshot 2 ──▶ Snapshot 3
 | Path | Spec § | Contents |
 |---|---|---|
 | `backend/` | §7, §49 | **Runnable reference backend** (Node.js): crawl pipeline, SSRF guard, AES-256-GCM secrets, REST `/api/v1`, WebSocket `/ws`, job scheduler with lease-based crash recovery, preview + site hosting |
-| `backend-java/` | §2, §96 | **Production Spring Boot source** (Java 25): JPA entities + Flyway migration for the §51 schema, auth (Argon2id), SSRF guard, secret cipher, job scheduler, controllers |
+| `backend-java/` | §2, §96 | **Production Spring Boot source** (Java 21): JPA entities + Flyway migration for the §51 schema, auth (Argon2id), SSRF guard, secret cipher, job scheduler, controllers |
 | `frontend/` | §59-61, §90 | **React + TypeScript + Vite** UI in the ENTERPRISE-UI dark-graphite design language |
 | `worker/browser/` | §10, §23 | **Playwright/Chromium browser worker**: JS rendering, network interception, challenge detection, per-project sessions |
 | `test-site/` | §79 | Dedicated test website (srcset, lazy-load, inline CSS, data attributes, iframe, SVG sprites, fonts, redirects) |
@@ -69,7 +69,7 @@ export WEBSITE_CLOSER_ADMIN_PASSWORD=change-me
 docker compose up -d        # api, scheduler, crawler workers (scaled), browser, frontend, postgres, redis
 ```
 
-> The Java backend requires a JDK 25 + Maven toolchain (`backend-java/pom.xml`).
+> The Java backend requires a JDK 21 + Maven toolchain (`backend-java/pom.xml`).
 > The Node backend is the runnable reference implementation of the same API
 > contract and is what the sandbox verifies end-to-end.
 

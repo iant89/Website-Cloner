@@ -1,12 +1,12 @@
-# Website Closer Java API (spec §67) — Java 25, multi-stage Maven build.
-FROM maven:3.9-eclipse-temurin-25 AS build
+# Website Closer Java API (spec §67) — Java 21, multi-stage Maven build.
+FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /src
 COPY pom.xml .
 RUN mvn -q -B dependency:go-offline
 COPY src ./src
 RUN mvn -q -B -DskipTests package
 
-FROM eclipse-temurin:25-jre
+FROM eclipse-temurin:21-jre
 RUN useradd -r -u 10001 websitecloser
 WORKDIR /app
 COPY --from=build /src/target/*.jar app.jar

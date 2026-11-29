@@ -4,8 +4,9 @@ Implements the *Website Closer Production PaaS Design Specification v1.0*.
 
 ## Two-layer backend strategy
 
-The spec mandates Java 25 + Spring Boot + PostgreSQL + Redis (§2). Because the
-build sandbox has no JDK/Maven/Docker, the repository ships:
+The spec nominally targets Java 25 + Spring Boot + PostgreSQL + Redis (§2); this
+implementation targets **Java 21** for broader toolchain availability. Because
+the build sandbox has no JDK/Maven/Docker, the repository ships:
 
 1. **`backend/` — runnable reference implementation (Node.js, zero deps beyond
    `ws`)**. It implements the exact API contract (§49-50), the full crawl
@@ -14,7 +15,7 @@ build sandbox has no JDK/Maven/Docker, the repository ships:
    This is what the unit + e2e tests exercise.
 2. **`backend-java/` — production Spring Boot source**. Same domain model and
    endpoints; JPA entities + Flyway migration implement the §51 schema. Build
-   with `mvn -pl backend-java package` on a JDK 25 toolchain.
+   with `mvn -pl backend-java package` on a JDK 21 toolchain.
 
 Both front the same frontend (`frontend/`) and browser worker (`worker/browser/`).
 

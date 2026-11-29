@@ -1,0 +1,21 @@
+# Website Closer observability (spec §73): Prometheus scrapes + Grafana dashboards.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: website-closer-api
+    metrics_path: /api/v1/metrics
+    static_configs:
+      - targets: ["website-closer-api:8080"]
+        labels: { component: api }
+
+  - job_name: website-closer-health
+    metrics_path: /api/v1/health
+    static_configs:
+      - targets: ["website-closer-api:8080"]
+        labels: { component: api-health }
+
+  # Key metrics (§73): crawl_duration, pages_crawled, assets_downloaded,
+  # bytes_downloaded, request_latency, request_errors, worker_utilization,
+  # queue_depth — exposed by the api server as Prometheus text format.

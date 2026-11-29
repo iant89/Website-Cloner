@@ -1,0 +1,138 @@
+# Website Closer — production deployment (spec §67).
+# Services: api, scheduler, crawler-worker, browser-worker, frontend, postgres, redis (+ nginx/caddy/minio optional).
+services:
+  website-closer-api:
+    build:
+      context: ./backend-java
+      dockerfile: ../infrastructure/docker/Dockerfile.java
+    environment:
+      WEBSITE_CLOSER_DATABASE_URL: jdbc:postgresql://postgres:5432/websitecloser
+      WEBSITE_CLOSER_DB_USER: websitecloser
+      WEBSITE_CLOSER_DB_PASSWORD: ${WEBSITE_CLOSER_DB_PASSWORD:-websitecloser}
+      WEBSITE_CLOSER_REDIS_HOST: redis
+      WEBSITE_CLOSER_STORAGE_PATH: /data
+      WEBSITE_CLOSER_ENCRYPTION_KEY: ${WEBSITE_CLOSER_ENCRYPTION_KEY:?set WEBSITE_CLOSER_ENCRYPTION_KEY}
+      WEBSITE_CLOSER_BROWSER_URL: http://website-closer-browser:8091
+      WEBSITE_CLOSER_ADMIN_USERNAME: ${WEBSITE_CLOSER_ADMIN_USERNAME:-admin}
+      WEBSITE_CLOSER_ADMIN_PASSWORD: ${WEBSITE_CLOSER_ADMIN_PASSWORD:-admin123}
+      WEBSITE_CLOSER_ALLOW_PRIVATE: "false"
+      WEBSITE_CLOSER_MAX_WORKERS: ${WEBSITE_CLOSER_MAX_WORKERS:-8}
+      WEBSITE_CLOSER_MAX_MEMORY: ${WEBSITE_CLOSER_MAX_MEMORY:-2048}
+    volumes:
+      - storage:/data
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+    ports: ["8080:8080"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/v1/health/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  website-closer-scheduler:
+    build:
+      context: ./backend-java
+      dockerfile: ../infrastructure/docker/Dockerfile.java
+    command: ["java", "-jar", "/app/app.jar", "--spring.main.web-application-type=none",
+              "--websitecloser.storage-path=/data"]
+    environment:
+      WEBSITE_CLOSER_DATABASE_URL: jdbc:postgresql://postgres:5432/websitecloser
+      WEBSITE_CLOSER_DB_USER: websitecloser
+      WEBSITE_CLOSER_DB_PASSWORD: ${WEBSITE_CLOSER_DB_PASSWORD:-websitecloser}
+      WEBSITE_CLOSER_REDIS_HOST: redis
+      WEBSITE_CLOSER_STORAGE_PATH: /data
+      WEBSITE_CLOSER_ENCRYPTION_KEY: ${WEBSITE_CLOSER_ENCRYPTION_KEY:?set WEBSITE_CLOSER_ENCRYPTION_KEY}
+    volumes:
+      - storage:/data
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: unless-stopped
+
+  website-closer-worker:
+    build:
+      context: ./backend
+      dockerfile: ../infrastructure/docker/Dockerfile.node
+    command: ["node", "src/index.js"]
+    environment:
+      WEBSITE_CLOSER_DATA_PATH: /data
+      WEBSITE_CLOSER_DATABASE_URL: ${WEBSITE_CLOSER_DATABASE_URL:-}
+      WEBSITE_CLOSER_ENCRYPTION_KEY: ${WEBSITE_CLOSER_ENCRYPTION_KEY:?set WEBSITE_CLOSER_ENCRYPTION_KEY}
+      WEBSITE_CLOSER_BROWSER_URL: http://website-closer-browser:8091
+      WEBSITE_CLOSER_ALLOW_PRIVATE: "false"
+      WEBSITE_CLOSER_MAX_WORKERS: ${WEBSITE_CLOSER_MAX_WORKERS:-8}
+    volumes:
+      - storage:/data
+    depends_on:
+      - website-closer-browser
+    restart: unless-stopped
+    # Crawler workers are sandboxed (§43): non-root, read-only root fs,
+    # dropped capabilities, seccomp default, resource limits (§95).
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: ${WEBSITE_CLOSER_MAX_MEMORY:-2048}m
+    scale: ${WEBSITE_CLOSER_CRAWLER_REPLICAS:-2}
+
+  website-closer-browser:
+    build:
+      context: ./worker/browser
+      dockerfile: ../../infrastructure/docker/Dockerfile.browser
+    environment:
+      WEBSITE_CLOSER_BROWSER_PORT: "8091"
+    ports: ["8091:8091"]
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2048m
+
+  website-closer-frontend:
+    build:
+      context: ./frontend
+      dockerfile: ../infrastructure/docker/Dockerfile.frontend
+    ports: ["80:80"]
+    depends_on: [website-closer-api]
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: websitecloser
+      POSTGRES_USER: websitecloser
+      POSTGRES_PASSWORD: ${WEBSITE_CLOSER_DB_PASSWORD:-websitecloser}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U websitecloser"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    restart: unless-stopped
+
+  # Optional (§67): nginx reverse proxy, Caddy, MinIO object storage.
+  # nginx:
+  #   image: nginx:alpine
+  #   volumes: ["./infrastructure/nginx/nginx.conf:/etc/nginx/nginx.conf:ro"]
+  #   ports: ["80:80", "443:443"]
+
+volumes:
+  storage:
+  pgdata:
+  redisdata:

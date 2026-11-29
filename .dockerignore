@@ -1,0 +1,15 @@
+# Keep the build context small and never ship data/secrets (§66).
+.git
+.gitignore
+**/node_modules
+**/dist
+data/
+data-smoke/
+*.log
+.env
+.env.*
+**/.encryption-key
+docs/
+scripts/
+*.md
+!README.md

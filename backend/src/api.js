@@ -114,7 +114,10 @@ export function createApiServer({ wsHub, crawlerRunner }) {
     if (pathname.startsWith('/preview/')) return servePreview(req, res, pathname, query);
     if (pathname.startsWith('/sites/')) return serveSite(req, res, pathname, query);
 
-    if (!pathname.startsWith('/api/v1')) return sendError(res, 404, 'Not found');
+    // Static SPA hosting (all-in-one Docker image, §87): serves the built
+    // frontend when WEBSITE_CLOSER_STATIC_DIR points at it, with history
+    // fallback. API routes always take precedence above.
+    if (!pathname.startsWith('/api/v1')) return serveStatic(req, res, pathname);
 
     const sub = pathname.slice('/api/v1'.length) || '/';
     const body = ['POST', 'PATCH', 'PUT'].includes(method) ? await readBody(req) : {};
@@ -580,6 +583,52 @@ export function createApiServer({ wsHub, crawlerRunner }) {
     ];
     res.writeHead(200, { 'Content-Type': 'text/plain; version=0.0.4' });
     res.end(lines.join('\n') + '\n');
+  }
+
+  // Static hosting for the built React frontend (all-in-one Docker image).
+  // Serves WEBSITE_CLOSER_STATIC_DIR (or auto-detected frontend/dist) with
+  // path-traversal protection and SPA history fallback (§53 pattern, §87).
+  let staticRoot = null;
+  function resolveStaticRoot() {
+    if (staticRoot) return staticRoot;
+    const candidates = [
+      process.env.WEBSITE_CLOSER_STATIC_DIR,
+      path.resolve(process.cwd(), 'frontend/dist'),
+      path.resolve(process.cwd(), '../frontend/dist'),
+      '/app/public',
+    ].filter(Boolean);
+    const found = candidates.find(d => {
+      try { return fs.existsSync(path.join(d, 'index.html')); } catch { return false; }
+    });
+    if (found) staticRoot = found; // only cache hits — a later build is picked up
+    return found;
+  }
+  function serveStatic(req, res, pathname) {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return sendError(res, 404, 'Not found');
+    const root = resolveStaticRoot();
+    if (!root) return sendError(res, 404, 'Not found');
+    let rel;
+    try { rel = decodeURIComponent(pathname).replace(/^\/+/, ''); } catch { return sendError(res, 400, 'Bad path'); }
+    let file;
+    try {
+      file = safeJoin(root, rel || 'index.html');
+      if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
+    } catch {
+      return sendError(res, 404, 'Not found'); // traversal blocked (§75)
+    }
+    if (!fs.existsSync(file)) {
+      // SPA history fallback: extensionless routes get index.html
+      if (path.extname(rel)) return sendError(res, 404, 'Not found');
+      file = path.join(root, 'index.html');
+      if (!fs.existsSync(file)) return sendError(res, 404, 'Not found');
+    }
+    const ext = path.extname(file).toLowerCase();
+    const data = fs.readFileSync(file);
+    res.writeHead(200, {
+      'Content-Type': MIME[ext] || 'application/octet-stream',
+      'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=3600',
+    });
+    res.end(req.method === 'HEAD' ? undefined : data);
   }
 
   function servePreview(req, res, pathname, query) {

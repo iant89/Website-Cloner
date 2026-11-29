@@ -22,56 +22,68 @@ Project ──▶ Snapshot 1 ──▶ Snapshot 2 ──▶ Snapshot 3
 
 | Path | Spec § | Contents |
 |---|---|---|
-| `backend/` | §7, §49 | **Runnable reference backend** (Node.js): crawl pipeline, SSRF guard, AES-256-GCM secrets, REST `/api/v1`, WebSocket `/ws`, job scheduler with lease-based crash recovery, preview + site hosting |
-| `backend-java/` | §2, §96 | **Production Spring Boot source** (Java 25): JPA entities + Flyway migration for the §51 schema, auth (Argon2id), SSRF guard, secret cipher, job scheduler, controllers |
+| `Dockerfile` | §67 | **All-in-one image**: builds the React frontend and runs API + SPA on a single port |
+| `backend/` | §7, §49 | **Runnable reference backend** (Node.js): crawl pipeline, SSRF guard, AES-256-GCM secrets, REST `/api/v1`, WebSocket `/ws`, job scheduler with lease-based crash recovery, preview + site hosting + static SPA serving |
+| `backend-java/` | §2, §96 | **Production Spring Boot source** (Java 21): JPA entities + Flyway migration for the §51 schema, auth (Argon2id), SSRF guard, secret cipher, job scheduler, controllers |
 | `frontend/` | §59-61, §90 | **React + TypeScript + Vite** UI in the ENTERPRISE-UI dark-graphite design language |
 | `worker/browser/` | §10, §23 | **Playwright/Chromium browser worker**: JS rendering, network interception, challenge detection, per-project sessions |
 | `test-site/` | §79 | Dedicated test website (srcset, lazy-load, inline CSS, data attributes, iframe, SVG sprites, fonts, redirects) |
-| `infrastructure/` | §67, §73 | Dockerfiles, nginx configs, Prometheus scrape config |
-| `docker-compose.yml` | §67 | api / scheduler / crawler-worker / browser-worker / frontend / postgres / redis |
+| `infrastructure/` | §67, §73 | nginx configs, Prometheus scrape config |
+| `docker-compose.yml` | §67 | Full stack: api / scheduler / crawler-worker / browser-worker / frontend / test-site / postgres / redis |
 | `scripts/smoke-test.sh` | §78 | End-to-end test: crawl → rewrite → ZIP → preview |
 | `docs/` | — | Architecture notes, API reference |
 
+Every service keeps its **Dockerfile inside its build context**
+(`backend/Dockerfile`, `frontend/Dockerfile`, `worker/browser/Dockerfile`,
+`backend-java/Dockerfile`, `test-site/Dockerfile`), each with a matching
+`.dockerignore`.
+
 ---
 
-## Quick start (reference backend — no external dependencies)
+## Quick start (Docker)
+
+### All-in-one container — API + UI on one port
 
 ```bash
-# 1. Unit tests (§78: normalization, CSS/HTML/srcset/SVG rewriting, SSRF, secrets…)
-cd backend && npm install && npm test          # 15 tests
-
-# 2. Run the API (bootstraps admin/admin123, generates data/.encryption-key)
-node src/index.js                               # http://localhost:8080
-
-# 3. Serve the test site + run the full end-to-end smoke test
-python3 -m http.server 18081 --directory test-site &
-WEBSITE_CLOSER_ALLOW_PRIVATE=true node backend/src/index.js
+docker build -t website-closer .
+docker run -p 8080:8080 \
+  -e WEBSITE_CLOSER_ADMIN_PASSWORD=change-me \
+  -v wc-data:/data website-closer
+# → http://localhost:8080  (login: admin / change-me)
 ```
 
-Or run everything at once:
+The image multi-stage-builds the React frontend and the API serves it from
+the same origin (REST + WebSocket + preview + SPA), so no separate web
+server is needed.
 
-```bash
-./scripts/smoke-test.sh      # project → crawl → rewrite checks → ZIP → preview
-```
-
-### Frontend
-
-```bash
-cd frontend && npm install && npm run dev    # http://localhost:5173 (proxies /api + /ws to :8080)
-npm run build                                # production build → dist/
-```
-
-### Production stack (§67)
+### Full production stack (§67)
 
 ```bash
 export WEBSITE_CLOSER_ENCRYPTION_KEY=$(openssl rand -base64 32)
 export WEBSITE_CLOSER_ADMIN_PASSWORD=change-me
-docker compose up -d        # api, scheduler, crawler workers (scaled), browser, frontend, postgres, redis
+docker compose up --build
+# → frontend http://localhost:80 , API http://localhost:8080
+# → + §79 test website on http://localhost:18081 with:
+docker compose --profile demo up --build
 ```
 
-> The Java backend requires a JDK 25 + Maven toolchain (`backend-java/pom.xml`).
-> The Node backend is the runnable reference implementation of the same API
-> contract and is what the sandbox verifies end-to-end.
+### Local development (no Docker)
+
+```bash
+# Backend — unit tests (§78) + API on :8080
+cd backend && npm install && npm test && node src/index.js
+
+# Frontend dev server on :5173 (proxies /api + /ws to :8080)
+cd frontend && npm install && npm run dev
+
+# Full e2e smoke test (crawl → rewrite → ZIP → preview)
+./scripts/smoke-test.sh
+```
+
+> The Java backend requires a JDK 21 + Maven toolchain (`backend-java/pom.xml`);
+> inside Docker that toolchain comes from the `maven:3.9-eclipse-temurin-21`
+> build stage. The Node backend is the runnable reference implementation of the
+> same API contract and is what the sandbox verifies end-to-end.
 
 ---
 

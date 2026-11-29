@@ -15,7 +15,8 @@ the build sandbox has no JDK/Maven/Docker, the repository ships:
    This is what the unit + e2e tests exercise.
 2. **`backend-java/` — production Spring Boot source**. Same domain model and
    endpoints; JPA entities + Flyway migration implement the §51 schema. Build
-   with `mvn -pl backend-java package` on a JDK 21 toolchain.
+   with `mvn -pl backend-java package` on a JDK 21 toolchain, or via the
+   multi-stage `backend-java/Dockerfile` (`maven:3.9-eclipse-temurin-21`).
 
 Both front the same frontend (`frontend/`) and browser worker (`worker/browser/`).
 

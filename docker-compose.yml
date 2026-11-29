@@ -1,17 +1,23 @@
 # Website Closer — production deployment (spec §67).
-# Services: api, scheduler, crawler-worker, browser-worker, frontend, postgres, redis (+ nginx/caddy/minio optional).
+# Every service builds from a Dockerfile inside its own build context.
+#
+#   docker compose up --build              # full stack
+#   docker compose --profile demo up --build   # + §79 test website on :18081
+#
+# Services: api, scheduler, crawler-worker, browser-worker, frontend,
+# test-site (demo profile), postgres, redis (+ nginx/caddy/minio optional).
 services:
   website-closer-api:
     build:
       context: ./backend-java
-      dockerfile: ../infrastructure/docker/Dockerfile.java
+      dockerfile: Dockerfile
     environment:
       WEBSITE_CLOSER_DATABASE_URL: jdbc:postgresql://postgres:5432/websitecloser
       WEBSITE_CLOSER_DB_USER: websitecloser
       WEBSITE_CLOSER_DB_PASSWORD: ${WEBSITE_CLOSER_DB_PASSWORD:-websitecloser}
       WEBSITE_CLOSER_REDIS_HOST: redis
       WEBSITE_CLOSER_STORAGE_PATH: /data
-      WEBSITE_CLOSER_ENCRYPTION_KEY: ${WEBSITE_CLOSER_ENCRYPTION_KEY:?set WEBSITE_CLOSER_ENCRYPTION_KEY}
+      WEBSITE_CLOSER_ENCRYPTION_KEY: ${WEBSITE_CLOSER_ENCRYPTION_KEY:-}
       WEBSITE_CLOSER_BROWSER_URL: http://website-closer-browser:8091
       WEBSITE_CLOSER_ADMIN_USERNAME: ${WEBSITE_CLOSER_ADMIN_USERNAME:-admin}
       WEBSITE_CLOSER_ADMIN_PASSWORD: ${WEBSITE_CLOSER_ADMIN_PASSWORD:-admin123}
@@ -34,7 +40,7 @@ services:
   website-closer-scheduler:
     build:
       context: ./backend-java
-      dockerfile: ../infrastructure/docker/Dockerfile.java
+      dockerfile: Dockerfile
     command: ["java", "-jar", "/app/app.jar", "--spring.main.web-application-type=none",
               "--websitecloser.storage-path=/data"]
     environment:
@@ -43,7 +49,7 @@ services:
       WEBSITE_CLOSER_DB_PASSWORD: ${WEBSITE_CLOSER_DB_PASSWORD:-websitecloser}
       WEBSITE_CLOSER_REDIS_HOST: redis
       WEBSITE_CLOSER_STORAGE_PATH: /data
-      WEBSITE_CLOSER_ENCRYPTION_KEY: ${WEBSITE_CLOSER_ENCRYPTION_KEY:?set WEBSITE_CLOSER_ENCRYPTION_KEY}
+      WEBSITE_CLOSER_ENCRYPTION_KEY: ${WEBSITE_CLOSER_ENCRYPTION_KEY:-}
     volumes:
       - storage:/data
     depends_on:
@@ -53,12 +59,10 @@ services:
   website-closer-worker:
     build:
       context: ./backend
-      dockerfile: ../infrastructure/docker/Dockerfile.node
-    command: ["node", "src/index.js"]
+      dockerfile: Dockerfile
     environment:
       WEBSITE_CLOSER_DATA_PATH: /data
-      WEBSITE_CLOSER_DATABASE_URL: ${WEBSITE_CLOSER_DATABASE_URL:-}
-      WEBSITE_CLOSER_ENCRYPTION_KEY: ${WEBSITE_CLOSER_ENCRYPTION_KEY:?set WEBSITE_CLOSER_ENCRYPTION_KEY}
+      WEBSITE_CLOSER_ENCRYPTION_KEY: ${WEBSITE_CLOSER_ENCRYPTION_KEY:-}
       WEBSITE_CLOSER_BROWSER_URL: http://website-closer-browser:8091
       WEBSITE_CLOSER_ALLOW_PRIVATE: "false"
       WEBSITE_CLOSER_MAX_WORKERS: ${WEBSITE_CLOSER_MAX_WORKERS:-8}
@@ -68,22 +72,22 @@ services:
       - website-closer-browser
     restart: unless-stopped
     # Crawler workers are sandboxed (§43): non-root, read-only root fs,
-    # dropped capabilities, seccomp default, resource limits (§95).
+    # dropped capabilities, no-new-privileges, CPU/memory limits (§95).
     security_opt: ["no-new-privileges:true"]
     cap_drop: ["ALL"]
     read_only: true
     tmpfs: ["/tmp"]
     deploy:
+      replicas: ${WEBSITE_CLOSER_CRAWLER_REPLICAS:-2}
       resources:
         limits:
           cpus: "2.0"
           memory: ${WEBSITE_CLOSER_MAX_MEMORY:-2048}m
-    scale: ${WEBSITE_CLOSER_CRAWLER_REPLICAS:-2}
 
   website-closer-browser:
     build:
       context: ./worker/browser
-      dockerfile: ../../infrastructure/docker/Dockerfile.browser
+      dockerfile: Dockerfile
     environment:
       WEBSITE_CLOSER_BROWSER_PORT: "8091"
     ports: ["8091:8091"]
@@ -99,9 +103,18 @@ services:
   website-closer-frontend:
     build:
       context: ./frontend
-      dockerfile: ../infrastructure/docker/Dockerfile.frontend
+      dockerfile: Dockerfile
     ports: ["80:80"]
     depends_on: [website-closer-api]
+    restart: unless-stopped
+
+  # §79 test website fixture — demo/crawl target, only with --profile demo
+  website-closer-test-site:
+    build:
+      context: ./test-site
+      dockerfile: Dockerfile
+    profiles: ["demo"]
+    ports: ["18081:80"]
     restart: unless-stopped
 
   postgres:

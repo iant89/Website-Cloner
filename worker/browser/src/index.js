@@ -23,6 +23,9 @@ async function getBrowser() {
   if (!browserPromise) {
     browserPromise = chromium.launch({
       headless: true,
+      // Docker image sets WEBSITE_CLOSER_BROWSER_PATH=/usr/bin/chromium (§66);
+      // falls back to Playwright's bundled browser when unset (§80).
+      executablePath: process.env.WEBSITE_CLOSER_BROWSER_PATH || undefined,
       args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'],
     });
   }

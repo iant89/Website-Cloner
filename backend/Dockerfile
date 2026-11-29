@@ -1,7 +1,9 @@
 # Website Closer API / crawler / asset / processor worker (spec §2, §67).
 # Runs the reference Node backend: REST /api/v1, WebSocket /ws, crawl pipeline.
 FROM node:22-slim
-RUN useradd -r -u 10001 websitecloser
+RUN useradd -r -u 10001 websitecloser \
+ && mkdir -p /data \
+ && chown -R websitecloser:websitecloser /data
 WORKDIR /app
 COPY package.json package-lock.json* ./
 RUN npm install --no-audit --no-fund

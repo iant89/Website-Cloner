@@ -20,8 +20,8 @@ RUN npm run build
 # ---- stage 2: runtime (API + SPA) ----
 FROM node:22-slim
 RUN useradd -r -u 10001 websitecloser \
- && mkdir -p /app/backend /app/public \
- && chown -R websitecloser /app
+ && mkdir -p /app/backend /app/public /data \
+ && chown -R websitecloser:websitecloser /app /data
 
 WORKDIR /app/backend
 COPY backend/package.json backend/package-lock.json* ./
@@ -39,5 +39,5 @@ VOLUME ["/data"]
 EXPOSE 8080
 USER websitecloser
 HEALTHCHECK --interval=15s --timeout=5s --retries=5 \
-  CMD node -e "fetch('http://127.0.0.1:'+(process.env.WEBSITE_CLOSER_PORT||8080)+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||process.env.WEBSITE_CLOSER_PORT||8080)+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["node", "src/index.js"]

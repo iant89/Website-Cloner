@@ -1,0 +1,8 @@
+@import url("theme.css");
+@font-face {
+  font-family: "TestFont";
+  src: url("../fonts/test.woff2") format("woff2");
+}
+body { background-image: url("/images/bg.png"); }
+.hero { background: url(/images/hero.png) no-repeat; }
+.cursor { cursor: url("/images/cursor.png"), auto; }

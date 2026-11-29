@@ -1,0 +1,20 @@
+{
+  "name": "website-closer-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Website Closer API server + crawler workers (Node.js reference runtime implementing the production API contract; see backend-java/ for the Spring Boot production build)",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "test": "node --test test/unit.test.js"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "optionalDependencies": {
+    "pg": "^8.13.0"
+  }
+}

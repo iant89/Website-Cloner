@@ -1,0 +1,56 @@
+# Website Closer API — environment configuration (spec §66).
+# Secrets (database URL, encryption key, admin password) come from env vars
+# and are NEVER committed to source control.
+server:
+  port: ${WEBSITE_CLOSER_PORT:8080}
+  shutdown: graceful
+
+spring:
+  application:
+    name: website-closer-api
+  datasource:
+    url: ${WEBSITE_CLOSER_DATABASE_URL:jdbc:postgresql://localhost:5432/websitecloser}
+    username: ${WEBSITE_CLOSER_DB_USER:websitecloser}
+    password: ${WEBSITE_CLOSER_DB_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  data:
+    redis:
+      host: ${WEBSITE_CLOSER_REDIS_HOST:localhost}
+      port: ${WEBSITE_CLOSER_REDIS_PORT:6379}
+  servlet:
+    multipart:
+      max-file-size: 10MB
+
+websitecloser:
+  storage-path: ${WEBSITE_CLOSER_STORAGE_PATH:/data}
+  encryption-key: ${WEBSITE_CLOSER_ENCRYPTION_KEY:}
+  browser-url: ${WEBSITE_CLOSER_BROWSER_URL:http://website-closer-browser:8091}
+  max-workers: ${WEBSITE_CLOSER_MAX_WORKERS:8}
+  max-memory-mb: ${WEBSITE_CLOSER_MAX_MEMORY:2048}
+  allow-private-networks: ${WEBSITE_CLOSER_ALLOW_PRIVATE:false}
+  ssrf-allowlist: ${WEBSITE_CLOSER_SSRF_ALLOWLIST:}
+  secure-cookies: true
+  admin-username: ${WEBSITE_CLOSER_ADMIN_USERNAME:admin}
+  admin-password: ${WEBSITE_CLOSER_ADMIN_PASSWORD:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+logging:
+  pattern:
+    console: "%d %clr(${PID}){magenta} --- %clr([%15.15t]){blue} %clr(:){dim} %m%n"
+  level:
+    com.websitecloser: INFO

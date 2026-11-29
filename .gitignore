@@ -1,0 +1,21 @@
+# Generated data (spec: keep artifacts out of source control)
+data/
+data-smoke/
+*.log
+
+# Dependencies / builds
+node_modules/
+frontend/dist/
+backend/package-lock.json
+frontend/package-lock.json
+worker/browser/package-lock.json
+
+# Secrets — never commit (§66)
+.env
+.env.*
+.encryption-key
+
+# Editor/OS
+.DS_Store
+.idea/
+.vscode/
